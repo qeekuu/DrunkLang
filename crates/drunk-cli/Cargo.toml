@@ -1,0 +1,13 @@
+[package]
+name = "drunk-cli"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "drunk"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+drunk-lexer = { version = "0.1.0", path = "../drunk-lexer" }
