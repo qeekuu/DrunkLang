@@ -53,9 +53,11 @@ impl<'a> Lexer<'a> {
                     tokens.push(Token::new(TokenKind::Semicolon, self.line));
                 }
                 // Handle whitespace and newlines
-                ' ' | '\r' | '\t' | '\n' => {
+                ' ' | '\r' | '\t' | '\n' => {}
+                // Handle comments
+                '/' if self.chars.next_if_eq(&'/').is_some() => {
+                    while self.chars.next_if(|&c| c != '\n').is_some() {}
                 }
-                // Handle literals and identifiers
                 _ => {
                     return Err(format!(
                         "Unexpected character '{}' at line {}",
@@ -64,7 +66,6 @@ impl<'a> Lexer<'a> {
                 }
             }
         }
-
         tokens.push(Token::new(TokenKind::Eof, self.line));
         Ok(tokens)
     }
@@ -154,5 +155,52 @@ mod tests {
         assert_eq!(tokens[0].line, 2);
         assert_eq!(tokens[1].kind, TokenKind::Eof);
         assert_eq!(tokens[1].line, 2);
+    }
+
+    #[test]
+    fn test_comment_between_tokens() {
+        let source = ";\n // This is a comment\n;";
+        let tokens = tokenize(source).unwrap();
+
+        let kinds: Vec<TokenKind> = tokens.iter().map(|token| token.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![TokenKind::Semicolon, TokenKind::Semicolon, TokenKind::Eof]
+        );
+        assert_eq!(tokens[0].line, 1);
+        assert_eq!(tokens[1].line, 3);
+        assert_eq!(tokens[2].line, 3);
+    }
+
+    #[test]
+    fn test_comment_at_eof_without_newline() {
+        let source = ";\n // This is a comment";
+        let tokens = tokenize(source).unwrap();
+
+        let kinds: Vec<TokenKind> = tokens.iter().map(|token| token.kind.clone()).collect();
+        assert_eq!(kinds, vec![TokenKind::Semicolon, TokenKind::Eof]);
+        assert_eq!(tokens[0].line, 1);
+        assert_eq!(tokens[1].line, 2);
+    }
+
+    #[test]
+    fn test_token_line_number_after_multiline_comment() {
+        let source = "// line 1\n// line2\n\n{";
+        let tokens = tokenize(source).unwrap();
+
+        assert_eq!(tokens.len(), 2);
+        assert_eq!(tokens[0].kind, TokenKind::LBrace);
+        assert_eq!(tokens[0].line, 4);
+        assert_eq!(tokens[1].kind, TokenKind::Eof);
+        assert_eq!(tokens[1].line, 4);
+    }
+
+    #[test]
+    fn test_lone_slash_returns_error() {
+        let source = "; /";
+        let result = tokenize(source);
+
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "Unexpected character '/' at line 1");
     }
 }
