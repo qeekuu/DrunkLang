@@ -1,0 +1,158 @@
+use std::{iter::Peekable, str::Chars};
+
+use crate::token::{Token, TokenKind};
+
+pub fn tokenize(source: &str) -> Result<Vec<Token>, String> {
+    let mut lexer = Lexer::new(source);
+    lexer.scan_tokens()
+}
+
+struct Lexer<'a> {
+    chars: Peekable<Chars<'a>>,
+    line: usize,
+}
+
+impl<'a> Lexer<'a> {
+    fn new(source: &'a str) -> Self {
+        Self {
+            chars: source.chars().peekable(),
+            line: 1,
+        }
+    }
+
+    fn advance(&mut self) -> Option<char> {
+        let ch = self.chars.next()?;
+        if ch == '\n' {
+            self.line += 1;
+        }
+        Some(ch)
+    }
+
+    fn scan_tokens(&mut self) -> Result<Vec<Token>, String> {
+        let mut tokens = Vec::new();
+
+        while let Some(c) = self.advance() {
+            match c {
+                // Handle single-character tokens
+                ',' => {
+                    tokens.push(Token::new(TokenKind::Comma, self.line));
+                }
+                '{' => {
+                    tokens.push(Token::new(TokenKind::LBrace, self.line));
+                }
+                '(' => {
+                    tokens.push(Token::new(TokenKind::LParen, self.line));
+                }
+                '}' => {
+                    tokens.push(Token::new(TokenKind::RBrace, self.line));
+                }
+                ')' => {
+                    tokens.push(Token::new(TokenKind::RParen, self.line));
+                }
+                ';' => {
+                    tokens.push(Token::new(TokenKind::Semicolon, self.line));
+                }
+                // Handle whitespace and newlines
+                ' ' | '\r' | '\t' | '\n' => {
+                }
+                // Handle literals and identifiers
+                _ => {
+                    return Err(format!(
+                        "Unexpected character '{}' at line {}",
+                        c, self.line
+                    ));
+                }
+            }
+        }
+
+        tokens.push(Token::new(TokenKind::Eof, self.line));
+        Ok(tokens)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn token_kinds(source: &str) -> Vec<TokenKind> {
+        tokenize(source)
+            .unwrap()
+            .into_iter()
+            .map(|token| token.kind)
+            .collect()
+    }
+
+    #[test]
+    fn test_tokenize_single_character_tokens() {
+        let source = ",{}();";
+        let expected_kinds = vec![
+            TokenKind::Comma,
+            TokenKind::LBrace,
+            TokenKind::RBrace,
+            TokenKind::LParen,
+            TokenKind::RParen,
+            TokenKind::Semicolon,
+            TokenKind::Eof,
+        ];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_tokenize_whitespace_and_crlf() {
+        let source = "; { }\t\r\n;";
+        let tokens = tokenize(source).unwrap();
+
+        let kinds: Vec<TokenKind> = tokens.iter().map(|token| token.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::Semicolon,
+                TokenKind::LBrace,
+                TokenKind::RBrace,
+                TokenKind::Semicolon,
+                TokenKind::Eof,
+            ]
+        );
+
+        assert_eq!(tokens[0].line, 1);
+        assert_eq!(tokens[1].line, 1);
+        assert_eq!(tokens[2].line, 1);
+        assert_eq!(tokens[3].line, 2);
+        assert_eq!(tokens[4].line, 2);
+    }
+
+    #[test]
+    fn test_tokenize_unexpected_character() {
+        let source = "@";
+        let result = tokenize(source);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "Unexpected character '@' at line 1");
+    }
+
+    #[test]
+    fn test_tokenize_unexpected_character_in_line_two() {
+        let source = "\n@";
+        let result = tokenize(source);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "Unexpected character '@' at line 2");
+    }
+
+    #[test]
+    fn test_empty_source() {
+        let source = "";
+        let tokens = tokenize(source).unwrap();
+        assert_eq!(tokens.len(), 1);
+        assert_eq!(tokens[0].kind, TokenKind::Eof);
+    }
+
+    #[test]
+    fn test_char_in_line_two() {
+        let source = "\n,";
+        let tokens = tokenize(source).unwrap();
+        assert_eq!(tokens.len(), 2);
+        assert_eq!(tokens[0].kind, TokenKind::Comma);
+        assert_eq!(tokens[0].line, 2);
+        assert_eq!(tokens[1].kind, TokenKind::Eof);
+        assert_eq!(tokens[1].line, 2);
+    }
+}
