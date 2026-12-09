@@ -58,6 +58,15 @@ impl<'a> Lexer<'a> {
                 '/' if self.chars.next_if_eq(&'/').is_some() => {
                     while self.chars.next_if(|&c| c != '\n').is_some() {}
                 }
+                '0'..='9' => {
+                    let mut lexeme = String::new();
+                    lexeme.push(c);
+                    while let Some(ch) = self.chars.next_if(|d| d.is_ascii_digit()) {
+                        lexeme.push(ch);
+                    }
+                    let n: i64 = lexeme.parse().unwrap();
+                    tokens.push(Token::new(TokenKind::Int(n), self.line));
+                }
                 _ => {
                     return Err(format!(
                         "Unexpected character '{}' at line {}",
@@ -202,5 +211,29 @@ mod tests {
 
         assert!(result.is_err());
         assert_eq!(result.unwrap_err(), "Unexpected character '/' at line 1");
+    }
+
+    #[test]
+    fn test_double_digit() {
+        let source = "42;";
+        let expected_kinds = vec![TokenKind::Int(42), TokenKind::Semicolon, TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_double_digit_with_space_between() {
+        let source = "4 2";
+        let expected_kinds = vec![TokenKind::Int(4), TokenKind::Int(2), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_single_digit_at_end_of_text() {
+        let source = "9";
+        let expected_kinds = vec![TokenKind::Int(9), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
     }
 }
