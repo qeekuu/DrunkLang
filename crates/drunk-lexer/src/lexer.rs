@@ -82,6 +82,21 @@ impl<'a> Lexer<'a> {
         let mut lexeme = String::new();
         lexeme.push(first);
 
+        let first_digit = if first == '-' {
+            let d = self
+                .chars
+                .next()
+                .expect("match guard guarantees a digit after '-'");
+            lexeme.push(d);
+            d
+        } else {
+            first
+        };
+
+        if first_digit == '0' && self.chars.peek().is_some_and(|d| d.is_ascii_digit()) {
+            return Err(format!("Leading zero in integer at line {}", self.line));
+        }
+
         while let Some(ch) = self.chars.next_if(|d| d.is_ascii_digit()) {
             lexeme.push(ch);
         }
@@ -294,5 +309,39 @@ mod tests {
         let expected_kinds = vec![TokenKind::Int(-9223372036854775808), TokenKind::Eof];
 
         assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_lone_zero_is_ok() {
+        let source = "0";
+        let expected_kinds = vec![TokenKind::Int(0), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_zero_after_digit_is_ok() {
+        let source = "10";
+        let expected_kinds = vec![TokenKind::Int(10), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_zero_infront_digit_is_err() {
+        let source = "08";
+        let result = tokenize(source);
+
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "Leading zero in integer at line 1");
+    }
+
+    #[test]
+    fn test_minus_with_zero_infornt_digit_is_err() {
+        let source = "-008";
+        let result = tokenize(source);
+
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "Leading zero in integer at line 1");
     }
 }
