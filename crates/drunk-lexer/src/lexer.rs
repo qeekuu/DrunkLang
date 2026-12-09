@@ -66,6 +66,10 @@ impl<'a> Lexer<'a> {
                     let kind = self.scan_number(c)?;
                     tokens.push(Token::new(kind, self.line));
                 }
+                c if c.is_ascii_alphabetic() || c == '_' => {
+                    let kind = self.scan_word(c);
+                    tokens.push(Token::new(kind, self.line));
+                }
                 _ => {
                     return Err(format!(
                         "Unexpected character '{}' at line {}",
@@ -138,6 +142,50 @@ impl<'a> Lexer<'a> {
                 ));
             }
         Ok(())
+    }
+
+    fn scan_word(&mut self, first: char) -> TokenKind {
+        let mut lexeme = String::new();
+        lexeme.push(first);
+
+        while let Some(ch) = self.chars.next_if(|&c| c.is_ascii_alphanumeric() || c == '_') {
+            lexeme.push(ch);
+        }
+
+        match lexeme.as_str() {
+            "breathalyzer" => TokenKind::Breathalyzer,
+            "buy_round" => TokenKind::BuyRound,
+            "cheers" => TokenKind::Cheers,
+            "cut_off" => TokenKind::CutOff,
+            "double" => TokenKind::Double,
+            "drink" => TokenKind::Drink,
+            "else" => TokenKind::Else,
+            "go_home" => TokenKind::GoHome,
+            "hangover" => TokenKind::Hangover,
+            "if_sober" => TokenKind::IfSober,
+            "last_call" => TokenKind::LastCall,
+            "listen" => TokenKind::Listen,
+            "mix" => TokenKind::Mix,
+            "nah" => TokenKind::Nah,
+            "next_round" => TokenKind::NextRound,
+            "pass_out" => TokenKind::PassOut,
+            "pour" => TokenKind::Pour,
+            "puke" => TokenKind::Puke,
+            "raise" => TokenKind::Raise,
+            "refill" => TokenKind::Refill,
+            "round" => TokenKind::Round,
+            "same" => TokenKind::Same,
+            "shout" => TokenKind::Shout,
+            "sip" => TokenKind::Sip,
+            "spill" => TokenKind::Spill,
+            "split_bill" => TokenKind::SplitBill,
+            "stronger" => TokenKind::Stronger,
+            "tab" => TokenKind::Tab,
+            "tip" => TokenKind::Tip,
+            "toast" => TokenKind::Toast,
+            "weaker" => TokenKind::Weaker,
+            _ => TokenKind::Identifier(lexeme),
+        }
     }
 }
 
@@ -441,5 +489,172 @@ mod tests {
                 "error for {source:?} should be a number suffix error with {expected_char}, got {err:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_identifiers() {
+        let cases = ["x", "acc", "_tmp", "drink2", "a_b_c", "Kasia"];
+
+        for source in cases {
+            assert_eq!(
+                token_kinds(source),
+                vec![TokenKind::Identifier(source.to_string()), TokenKind::Eof],
+                "wrong tokens for {source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_identifier_followed_by_punctuation() {
+        let source = "x;";
+        let expected_kinds = vec![
+            TokenKind::Identifier("x".to_string()),
+            TokenKind::Semicolon,
+            TokenKind::Eof,
+        ];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_identifiers_separated_by_whitespace() {
+        let source = "a b\nc";
+        let tokens = tokenize(source).unwrap();
+
+        let kinds: Vec<TokenKind> = tokens.iter().map(|token| token.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::Identifier("a".to_string()),
+                TokenKind::Identifier("b".to_string()),
+                TokenKind::Identifier("c".to_string()),
+                TokenKind::Eof,
+            ]
+        );
+        assert_eq!(tokens[2].line, 2);
+    }
+
+    #[test]
+    fn test_keywords() {
+        let cases = [
+            // The stack
+            ("drink", TokenKind::Drink),
+            ("puke", TokenKind::Puke),
+            ("sip", TokenKind::Sip),
+            ("double", TokenKind::Double),
+            ("cheers", TokenKind::Cheers),
+            ("hangover", TokenKind::Hangover),
+            ("breathalyzer", TokenKind::Breathalyzer),
+            // Arithmetic
+            ("refill", TokenKind::Refill),
+            ("spill", TokenKind::Spill),
+            ("buy_round", TokenKind::BuyRound),
+            ("split_bill", TokenKind::SplitBill),
+            ("tip", TokenKind::Tip),
+            // Strings
+            ("mix", TokenKind::Mix),
+            // Comparing
+            ("same", TokenKind::Same),
+            ("stronger", TokenKind::Stronger),
+            ("weaker", TokenKind::Weaker),
+            ("nah", TokenKind::Nah),
+            // Variables
+            ("pour", TokenKind::Pour),
+            // Rounds (loops)
+            ("round", TokenKind::Round),
+            ("tab", TokenKind::Tab),
+            ("cut_off", TokenKind::CutOff),
+            ("next_round", TokenKind::NextRound),
+            // Decisions
+            ("if_sober", TokenKind::IfSober),
+            ("else", TokenKind::Else),
+            // Toasts (functions)
+            ("toast", TokenKind::Toast),
+            ("raise", TokenKind::Raise),
+            ("go_home", TokenKind::GoHome),
+            // Input and output
+            ("shout", TokenKind::Shout),
+            ("listen", TokenKind::Listen),
+            // Ending the night
+            ("pass_out", TokenKind::PassOut),
+            ("last_call", TokenKind::LastCall),
+        ];
+
+        assert_eq!(cases.len(), 31, "README lists 31 keywords");
+
+        for (source, expected_kind) in cases {
+            assert_eq!(
+                token_kinds(source),
+                vec![expected_kind, TokenKind::Eof],
+                "wrong tokens for keyword {source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_words_that_only_look_like_keywords_are_identifiers() {
+        let cases = ["drinker", "_drink", "drink_more", "drink2", "Drink", "DRINK", "if_sobe"];
+
+        for source in cases {
+            assert_eq!(
+                token_kinds(source),
+                vec![TokenKind::Identifier(source.to_string()), TokenKind::Eof],
+                "{source:?} should be an identifier, not a keyword"
+            );
+        }
+    }
+
+    #[test]
+    fn test_non_ascii_letter_is_err() {
+        for source in ["ż", "piwo_ż", "łyk"] {
+            let result = tokenize(source);
+
+            assert!(
+                result.is_err(),
+                "expected error for {source:?}, got {result:?}"
+            );
+            assert!(result.unwrap_err().contains("Unexpected character"));
+        }
+    }
+
+    #[test]
+    fn test_keyword_with_identifier() {
+        let source = "drink x;";
+        let expected_kinds = vec![
+            TokenKind::Drink,
+            TokenKind::Identifier("x".to_string()),
+            TokenKind::Semicolon,
+            TokenKind::Eof,
+        ];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_number_followed_by_keyword_after_space() {
+        let source = "5 drink";
+        let expected_kinds = vec![TokenKind::Int(5), TokenKind::Drink, TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_line_from_readme() {
+        let source = "drink 2; drink 3; refill; shout;    // 5";
+        let expected_kinds = vec![
+            TokenKind::Drink,
+            TokenKind::Int(2),
+            TokenKind::Semicolon,
+            TokenKind::Drink,
+            TokenKind::Int(3),
+            TokenKind::Semicolon,
+            TokenKind::Refill,
+            TokenKind::Semicolon,
+            TokenKind::Shout,
+            TokenKind::Semicolon,
+            TokenKind::Eof,
+        ];
+
+        assert_eq!(token_kinds(source), expected_kinds);
     }
 }
