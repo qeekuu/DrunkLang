@@ -59,18 +59,12 @@ impl<'a> Lexer<'a> {
                     while self.chars.next_if(|&c| c != '\n').is_some() {}
                 }
                 '0'..='9' => {
-                    let mut lexeme = String::new();
-                    lexeme.push(c);
-                    while let Some(ch) = self.chars.next_if(|d| d.is_ascii_digit()) {
-                        lexeme.push(ch);
-                    }
-                    let n: i64 = lexeme.parse().map_err(|err| {
-                        format!(
-                            "Invalid integer '{}' at line {}: {}",
-                            lexeme, self.line, err
-                        )
-                    })?;
-                    tokens.push(Token::new(TokenKind::Int(n), self.line));
+                    let kind = self.scan_number(c)?;
+                    tokens.push(Token::new(kind, self.line));
+                }
+                '-' if self.chars.peek().is_some_and(|d| d.is_ascii_digit()) => {
+                    let kind = self.scan_number(c)?;
+                    tokens.push(Token::new(kind, self.line));
                 }
                 _ => {
                     return Err(format!(
@@ -82,6 +76,22 @@ impl<'a> Lexer<'a> {
         }
         tokens.push(Token::new(TokenKind::Eof, self.line));
         Ok(tokens)
+    }
+
+    fn scan_number(&mut self, first: char) -> Result<TokenKind, String> {
+        let mut lexeme = String::new();
+        lexeme.push(first);
+
+        while let Some(ch) = self.chars.next_if(|d| d.is_ascii_digit()) {
+            lexeme.push(ch);
+        }
+        let n: i64 = lexeme.parse().map_err(|err| {
+            format!(
+                "Invalid integer '{}' at line {}: {}",
+                lexeme, self.line, err
+            )
+        })?;
+        Ok(TokenKind::Int(n))
     }
 }
 
@@ -251,5 +261,38 @@ mod tests {
         let err = result.unwrap_err();
         assert!(err.contains("99999999999999999999"));
         assert!(err.contains("line 1"));
+    }
+
+    #[test]
+    fn test_negative_number() {
+        let source = "-7";
+        let expected_kinds = vec![TokenKind::Int(-7), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_negative_zero_number() {
+        let source = "-0";
+        let expected_kinds = vec![TokenKind::Int(-0), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_lone_negative_char() {
+        let source = "- 7";
+        let result = tokenize(source);
+
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "Unexpected character '-' at line 1");
+    }
+
+    #[test]
+    fn test_smallest_i64_value() {
+        let source = "-9223372036854775808";
+        let expected_kinds = vec![TokenKind::Int(-9223372036854775808), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
     }
 }
