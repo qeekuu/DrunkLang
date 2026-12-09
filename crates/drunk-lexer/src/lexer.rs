@@ -64,7 +64,12 @@ impl<'a> Lexer<'a> {
                     while let Some(ch) = self.chars.next_if(|d| d.is_ascii_digit()) {
                         lexeme.push(ch);
                     }
-                    let n: i64 = lexeme.parse().unwrap();
+                    let n: i64 = lexeme.parse().map_err(|err| {
+                        format!(
+                            "Invalid integer '{}' at line {}: {}",
+                            lexeme, self.line, err
+                        )
+                    })?;
                     tokens.push(Token::new(TokenKind::Int(n), self.line));
                 }
                 _ => {
@@ -235,5 +240,16 @@ mod tests {
         let expected_kinds = vec![TokenKind::Int(9), TokenKind::Eof];
 
         assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_integer_overflow_returns_err() {
+        let source = "99999999999999999999";
+        let result = tokenize(source);
+
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(err.contains("99999999999999999999"));
+        assert!(err.contains("line 1"));
     }
 }
