@@ -100,6 +100,22 @@ impl<'a> Lexer<'a> {
         while let Some(ch) = self.chars.next_if(|d| d.is_ascii_digit()) {
             lexeme.push(ch);
         }
+
+        if self.chars.next_if_eq(&'.').is_some() {
+            lexeme.push('.');
+            if !self.chars.peek().is_some_and(|d| d.is_ascii_digit()) {
+                return Err(format!("Expected digit after '.' at line {}", self.line));
+            }
+            while let Some(ch) = self.chars.next_if(|d| d.is_ascii_digit()) {
+                lexeme.push(ch);
+            }
+
+            let f: f64 = lexeme.parse().map_err(|err| {
+                format!("Invalid float '{}' at line {}: {}", lexeme, self.line, err)
+            })?;
+            return Ok(TokenKind::Float(f));
+        }
+
         let n: i64 = lexeme.parse().map_err(|err| {
             format!(
                 "Invalid integer '{}' at line {}: {}",
@@ -343,5 +359,45 @@ mod tests {
 
         assert!(result.is_err());
         assert_eq!(result.unwrap_err(), "Leading zero in integer at line 1");
+    }
+
+    #[test]
+    fn test_valid_floating_point_numbers() {
+        let source = "
+            3.57;
+            -2.5;
+            0.5;
+            ";
+        let expected_kinds = vec![
+            TokenKind::Float(3.57),
+            TokenKind::Semicolon,
+            TokenKind::Float(-2.5),
+            TokenKind::Semicolon,
+            TokenKind::Float(0.5),
+            TokenKind::Semicolon,
+            TokenKind::Eof,
+        ];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_invalid_floating_point_numbers() {
+        let cases = [
+            ("3.;", "Expected digit after '.'"),
+            (".5;", "Unexpected character '.'"),
+            ("00.5;", "Leading zero"),
+        ];
+
+        for (source, expected_message) in cases {
+            let result = tokenize(source);
+
+            assert!(result.is_err(), "expected error for {source:?}, got {result:?}");
+            let err = result.unwrap_err();
+            assert!(
+                err.contains(expected_message),
+                "error for {source:?} should contain {expected_message:?}, got {err:?}"
+            );
+        }
     }
 }
