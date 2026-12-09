@@ -110,11 +110,15 @@ impl<'a> Lexer<'a> {
                 lexeme.push(ch);
             }
 
+            self.ensure_no_number_suffix()?;
+
             let f: f64 = lexeme.parse().map_err(|err| {
                 format!("Invalid float '{}' at line {}: {}", lexeme, self.line, err)
             })?;
             return Ok(TokenKind::Float(f));
         }
+
+        self.ensure_no_number_suffix()?;
 
         let n: i64 = lexeme.parse().map_err(|err| {
             format!(
@@ -123,6 +127,17 @@ impl<'a> Lexer<'a> {
             )
         })?;
         Ok(TokenKind::Int(n))
+    }
+
+    fn ensure_no_number_suffix(&mut self) -> Result<(), String> {
+        if let Some(&ch) = self.chars.peek() 
+            && (ch.is_ascii_alphabetic() || ch == '_') {
+                return Err(format!(
+                    "Unexpected character '{}' in number suffix at line {}",
+                    ch, self.line
+                ));
+            }
+        Ok(())
     }
 }
 
@@ -392,11 +407,38 @@ mod tests {
         for (source, expected_message) in cases {
             let result = tokenize(source);
 
-            assert!(result.is_err(), "expected error for {source:?}, got {result:?}");
+            assert!(
+                result.is_err(),
+                "expected error for {source:?}, got {result:?}"
+            );
             let err = result.unwrap_err();
             assert!(
                 err.contains(expected_message),
                 "error for {source:?} should contain {expected_message:?}, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_number_with_letter_suffix_is_err() {
+        let cases = [
+            ("5drink", "'d'"),
+            ("5.5x", "'x'"),
+            ("-5_", "'_'"),
+            ("0a", "'a'"),
+        ];
+
+        for (source, expected_char) in cases {
+            let result = tokenize(source);
+
+            assert!(
+                result.is_err(),
+                "expected error for {source:?}, got {result:?}"
+            );
+            let err = result.unwrap_err();
+            assert!(
+                err.contains("number suffix") && err.contains(expected_char),
+                "error for {source:?} should be a number suffix error with {expected_char}, got {err:?}"
             );
         }
     }
