@@ -1,0 +1,16 @@
+toast factorial(n) {
+    drink 1;
+    pour acc;
+
+    round n {
+        drink acc;
+        tab; drink 1; refill;
+        buy_round;
+        pour acc;
+    }
+
+    go_home acc;
+}
+
+raise factorial(5);
+shout;    // 120

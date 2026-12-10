@@ -1,0 +1,14 @@
+round 100 {
+    tab; drink 1; refill; pour n;
+
+    drink n; drink 15; tip; nah;
+    if_sober { drink "FizzBuzz"; shout; next_round; }
+
+    drink n; drink 3; tip; nah;
+    if_sober { drink "Fizz"; shout; next_round; }
+
+    drink n; drink 5; tip; nah;
+    if_sober { drink "Buzz"; shout; next_round; }
+
+    drink n; shout;
+}

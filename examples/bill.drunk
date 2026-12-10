@@ -1,0 +1,11 @@
+toast split(total, friends) {
+    drink "Everyone pays ";
+    drink total; drink friends; split_bill;
+    mix; shout;
+
+    drink "Tip for the bartender: ";
+    drink total; drink friends; tip;
+    mix; shout;
+}
+
+raise split(187, 4);
