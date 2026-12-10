@@ -1,0 +1,12 @@
+drink 10; pour beers;
+
+round {
+    drink beers; drink 0; same;
+    if_sober {
+        drink "No more bottles. Last call! 🍺"; shout;
+        cut_off;
+    }
+
+    drink beers; drink " bottles on the wall"; mix; shout;
+    drink beers; drink 1; spill; pour beers;
+}
