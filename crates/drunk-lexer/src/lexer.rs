@@ -32,25 +32,27 @@ impl<'a> Lexer<'a> {
         let mut tokens = Vec::new();
 
         while let Some(c) = self.advance() {
+            let line = self.line;
+
             match c {
                 // Handle single-character tokens
                 ',' => {
-                    tokens.push(Token::new(TokenKind::Comma, self.line));
+                    tokens.push(Token::new(TokenKind::Comma, line));
                 }
                 '{' => {
-                    tokens.push(Token::new(TokenKind::LBrace, self.line));
+                    tokens.push(Token::new(TokenKind::LBrace, line));
                 }
                 '(' => {
-                    tokens.push(Token::new(TokenKind::LParen, self.line));
+                    tokens.push(Token::new(TokenKind::LParen, line));
                 }
                 '}' => {
-                    tokens.push(Token::new(TokenKind::RBrace, self.line));
+                    tokens.push(Token::new(TokenKind::RBrace, line));
                 }
                 ')' => {
-                    tokens.push(Token::new(TokenKind::RParen, self.line));
+                    tokens.push(Token::new(TokenKind::RParen, line));
                 }
                 ';' => {
-                    tokens.push(Token::new(TokenKind::Semicolon, self.line));
+                    tokens.push(Token::new(TokenKind::Semicolon, line));
                 }
                 // Handle whitespace and newlines
                 ' ' | '\r' | '\t' | '\n' => {}
@@ -60,20 +62,24 @@ impl<'a> Lexer<'a> {
                 }
                 '0'..='9' => {
                     let kind = self.scan_number(c)?;
-                    tokens.push(Token::new(kind, self.line));
+                    tokens.push(Token::new(kind, line));
                 }
                 '-' if self.chars.peek().is_some_and(|d| d.is_ascii_digit()) => {
                     let kind = self.scan_number(c)?;
-                    tokens.push(Token::new(kind, self.line));
+                    tokens.push(Token::new(kind, line));
                 }
                 c if c.is_ascii_alphabetic() || c == '_' => {
                     let kind = self.scan_word(c);
-                    tokens.push(Token::new(kind, self.line));
+                    tokens.push(Token::new(kind, line));
+                }
+                '"' => {
+                    let kind = self.scan_string()?;
+                    tokens.push(Token::new(kind, line));
                 }
                 _ => {
                     return Err(format!(
                         "Unexpected character '{}' at line {}",
-                        c, self.line
+                        c, line
                     ));
                 }
             }
@@ -134,13 +140,14 @@ impl<'a> Lexer<'a> {
     }
 
     fn ensure_no_number_suffix(&mut self) -> Result<(), String> {
-        if let Some(&ch) = self.chars.peek() 
-            && (ch.is_ascii_alphabetic() || ch == '_') {
-                return Err(format!(
-                    "Unexpected character '{}' in number suffix at line {}",
-                    ch, self.line
-                ));
-            }
+        if let Some(&ch) = self.chars.peek()
+            && (ch.is_ascii_alphabetic() || ch == '_')
+        {
+            return Err(format!(
+                "Unexpected character '{}' in number suffix at line {}",
+                ch, self.line
+            ));
+        }
         Ok(())
     }
 
@@ -148,7 +155,10 @@ impl<'a> Lexer<'a> {
         let mut lexeme = String::new();
         lexeme.push(first);
 
-        while let Some(ch) = self.chars.next_if(|&c| c.is_ascii_alphanumeric() || c == '_') {
+        while let Some(ch) = self
+            .chars
+            .next_if(|&c| c.is_ascii_alphanumeric() || c == '_')
+        {
             lexeme.push(ch);
         }
 
@@ -185,6 +195,30 @@ impl<'a> Lexer<'a> {
             "toast" => TokenKind::Toast,
             "weaker" => TokenKind::Weaker,
             _ => TokenKind::Identifier(lexeme),
+        }
+    }
+
+    fn scan_string(&mut self) -> Result<TokenKind, String> {
+        let mut lexeme = String::new();
+
+        let start_line = self.line;
+
+        loop {
+            match self.advance() {
+                Some('"') => return Ok(TokenKind::String(lexeme)),
+                Some('\\') => {
+                    match self.advance() {
+                        Some('n') => lexeme.push('\n'),
+                        Some('t') => lexeme.push('\t'),
+                        Some('"') => lexeme.push('"'),
+                        Some('\\') => lexeme.push('\\'),
+                        Some(esc) => return Err(format!("Unknow escape sequence '\\{}' at line: {}", esc, self.line)),
+                        None => return Err(format!("Unterminated string at line: {}", start_line)),
+                    }
+                }
+                Some(ch) => lexeme.push(ch),
+                None => return Err(format!("Unterminated string at line: {}", start_line)),
+            }
         }
     }
 }
@@ -593,7 +627,15 @@ mod tests {
 
     #[test]
     fn test_words_that_only_look_like_keywords_are_identifiers() {
-        let cases = ["drinker", "_drink", "drink_more", "drink2", "Drink", "DRINK", "if_sobe"];
+        let cases = [
+            "drinker",
+            "_drink",
+            "drink_more",
+            "drink2",
+            "Drink",
+            "DRINK",
+            "if_sobe",
+        ];
 
         for source in cases {
             assert_eq!(
@@ -656,5 +698,132 @@ mod tests {
         ];
 
         assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_valid_string_literal() {
+        let source = "\"cheers\"";
+        let expected_kinds = vec![TokenKind::String("cheers".to_string()), TokenKind::Eof];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_string_contents() {
+        // (DrunkLang source, expected string contents)
+        let cases = [
+            (r#""""#, ""),
+            (r#""a b""#, "a b"),
+            (r#""Hello, World! 🍺""#, "Hello, World! 🍺"),
+            (r#""drink 5; // not a comment""#, "drink 5; // not a comment"),
+        ];
+
+        for (source, expected) in cases {
+            assert_eq!(
+                token_kinds(source),
+                vec![TokenKind::String(expected.to_string()), TokenKind::Eof],
+                "wrong tokens for {source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_string_followed_by_semicolon() {
+        let source = r#"drink "x";"#;
+        let expected_kinds = vec![
+            TokenKind::Drink,
+            TokenKind::String("x".to_string()),
+            TokenKind::Semicolon,
+            TokenKind::Eof,
+        ];
+
+        assert_eq!(token_kinds(source), expected_kinds);
+    }
+
+    #[test]
+    fn test_multiline_string_keeps_start_line() {
+        let source = "\"a\nb\";";
+        let tokens = tokenize(source).unwrap();
+
+        assert_eq!(tokens[0].kind, TokenKind::String("a\nb".to_string()));
+        assert_eq!(tokens[0].line, 1, "string token should have the line it starts on");
+        assert_eq!(tokens[1].kind, TokenKind::Semicolon);
+        assert_eq!(tokens[1].line, 2);
+    }
+
+    #[test]
+    fn test_unterminated_string_reports_start_line() {
+        let cases = [
+            ("\"abc", 1),
+            ("\"\n\nabc", 1),
+            ("drink;\n\"abc\n\n", 2),
+        ];
+
+        for (source, start_line) in cases {
+            let result = tokenize(source);
+
+            assert!(
+                result.is_err(),
+                "expected error for {source:?}, got {result:?}"
+            );
+            let err = result.unwrap_err();
+            assert!(
+                err.contains("Unterminated string") && err.contains(&start_line.to_string()),
+                "error for {source:?} should report unterminated string at line {start_line}, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_string_escape_sequences() {
+        // Left: DrunkLang source (raw string, so backslashes are literal).
+        // Right: string contents after the lexer translates the escapes.
+        let cases = [
+            (r#""a\nb""#, "a\nb"),
+            (r#""tab\there""#, "tab\there"),
+            (r#""say \"hi\"""#, "say \"hi\""),
+            (r#""back\\slash""#, "back\\slash"),
+            (r#""\\n""#, "\\n"),
+            (r#""\n\t\"\\""#, "\n\t\"\\"),
+        ];
+
+        for (source, expected) in cases {
+            assert_eq!(
+                token_kinds(source),
+                vec![TokenKind::String(expected.to_string()), TokenKind::Eof],
+                "wrong tokens for {source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_escaped_newline_does_not_change_line() {
+        let source = r#""a\nb";"#;
+        let tokens = tokenize(source).unwrap();
+
+        assert_eq!(tokens[1].kind, TokenKind::Semicolon);
+        assert_eq!(tokens[1].line, 1, "'\\n' escape is not a real line break");
+    }
+
+    #[test]
+    fn test_unknown_escape_sequence_is_err() {
+        let source = r#""\q""#;
+        let result = tokenize(source);
+
+        assert!(result.is_err(), "expected error, got {result:?}");
+        let err = result.unwrap_err();
+        assert!(
+            err.contains("escape") && err.contains(r"'\q'"),
+            "error should mention the unknown escape '\\q', got {err:?}"
+        );
+    }
+
+    #[test]
+    fn test_backslash_at_end_of_file_is_unterminated() {
+        let source = r#""abc\"#;
+        let result = tokenize(source);
+
+        assert!(result.is_err(), "expected error, got {result:?}");
+        assert!(result.unwrap_err().contains("Unterminated string"));
     }
 }
