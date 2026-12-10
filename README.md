@@ -36,7 +36,7 @@ last_call;
 ```
 
 ```console
-$ drunk hello.drunk
+$ drunk run hello.drunk
 Hello, World! 🍺
 ```
 
@@ -47,23 +47,33 @@ Hello, World! 🍺
 You'll need [Rust](https://rustup.rs) installed.
 
 ```console
-git clone https://github.com/domsonhere/DrunkLang.git
+git clone https://github.com/qeekuu/DrunkLang.git
 cd DrunkLang
-cargo install --path .
+cargo install --path crates/drunk-cli
 ```
 
 Then run any `.drunk` file:
 
 ```console
-drunk examples/fizzbuzz.drunk
+drunk run examples/fizzbuzz.drunk
 ```
 
-### Command line options
+### Commands
+
+| Command                 | What it does                                              |
+|-------------------------|-----------------------------------------------------------|
+| `drunk run <file>`      | Run a program                                             |
+| `drunk tokenize <file>` | Show the tokens the lexer sees, one per line (for debugging) |
+| `drunk dial`            | Interactive REPL for late-night experiments               |
+
+Options for `drunk run`:
 
 | Flag         | What it does                                                    |
 |--------------|-----------------------------------------------------------------|
 | `--sober`    | Designated driver mode: no random blackouts (great for tests)   |
 | `--seed N`   | Fix the random seed, so the same blackout happens every time    |
+
+Run `drunk --help` or `drunk <command> --help` for details.
 
 ---
 
@@ -81,12 +91,25 @@ drink 2; drink 3; refill; shout;    // 5
 Most instructions work on **the stack**, which you can think of as your
 stomach: things go in on top, and the last thing in is the first thing out.
 
-| Type    | Example          | Notes                                     |
-|---------|------------------|-------------------------------------------|
-| Integer | `42`, `-7`       | 64-bit signed                             |
-| String  | `"cheers"`       | supports `\n`, `\t`, `\"`, `\\`           |
+| Type    | Example                | Notes                                         |
+|---------|------------------------|-----------------------------------------------|
+| Integer | `42`, `-7`, `0`        | 64-bit signed                                 |
+| Float   | `3.5`, `-0.25`         | 64-bit floating point                         |
+| String  | `"cheers"`             | supports `\n`, `\t`, `\"`, `\\`; may span lines |
+
+A few rules for numbers, so you don't embarrass yourself at the bar:
+
+- No leading zeros: `007` is a typo, not James Bond. `0` and `0.5` are fine.
+- A float needs digits on both sides of the dot: `3.` and `.5` won't be served.
+- The minus sign sticks to the number: `-7` is a number, `- 7` is an error.
+  (Subtraction is `spill`, there is no `-` operator.)
+- A number can't be glued to a word: `5drink` is an error, `5 drink` is fine.
 
 **Truthiness:** `0` and `""` are falsy (sober). Everything else is truthy (drunk).
+
+**Names** of variables and toasts use ASCII letters, digits and `_`, and can't
+start with a digit. They are case-sensitive (`acc` and `Acc` are different),
+and keywords like `drink` or `round` are reserved.
 
 Comments start with `//` and are pure gossip: the interpreter ignores them.
 
@@ -357,13 +380,13 @@ DrunkLang tries to be helpful when things go wrong, in its own way:
 
 ## Roadmap
 
-- [ ] Lexer
+- [x] Lexer (`drunk tokenize`)
 - [ ] Parser
 - [ ] Interpreter
 - [ ] Random blackouts with `--sober` and `--seed`
 - [ ] Friendly (and drunk) error messages
 - [ ] `hold_my_beer { … } oops { … }` for error handling
-- [ ] `drunk --dial`: an interactive REPL for late-night experiments
+- [ ] `drunk dial`: an interactive REPL for late-night experiments
 - [ ] Syntax highlighting for VS Code
 
 ---
