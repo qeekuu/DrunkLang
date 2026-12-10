@@ -15,7 +15,12 @@ fn lexer_for_code_examples() {
             let drunk = fs::read_to_string(&path).unwrap();
             let result = tokenize(&drunk);
 
-            assert!(result.is_ok(), "lexer failed for {}: result {:?}", path.display(), result);
+            assert!(
+                result.is_ok(),
+                "lexer failed for {}: result {:?}",
+                path.display(),
+                result
+            );
             checked += 1;
         }
     }

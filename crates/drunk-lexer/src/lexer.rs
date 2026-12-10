@@ -77,10 +77,7 @@ impl<'a> Lexer<'a> {
                     tokens.push(Token::new(kind, line));
                 }
                 _ => {
-                    return Err(format!(
-                        "Unexpected character '{}' at line {}",
-                        c, line
-                    ));
+                    return Err(format!("Unexpected character '{}' at line {}", c, line));
                 }
             }
         }
@@ -206,16 +203,19 @@ impl<'a> Lexer<'a> {
         loop {
             match self.advance() {
                 Some('"') => return Ok(TokenKind::String(lexeme)),
-                Some('\\') => {
-                    match self.advance() {
-                        Some('n') => lexeme.push('\n'),
-                        Some('t') => lexeme.push('\t'),
-                        Some('"') => lexeme.push('"'),
-                        Some('\\') => lexeme.push('\\'),
-                        Some(esc) => return Err(format!("Unknow escape sequence '\\{}' at line: {}", esc, self.line)),
-                        None => return Err(format!("Unterminated string at line: {}", start_line)),
+                Some('\\') => match self.advance() {
+                    Some('n') => lexeme.push('\n'),
+                    Some('t') => lexeme.push('\t'),
+                    Some('"') => lexeme.push('"'),
+                    Some('\\') => lexeme.push('\\'),
+                    Some(esc) => {
+                        return Err(format!(
+                            "Unknow escape sequence '\\{}' at line: {}",
+                            esc, self.line
+                        ));
                     }
-                }
+                    None => return Err(format!("Unterminated string at line: {}", start_line)),
+                },
                 Some(ch) => lexeme.push(ch),
                 None => return Err(format!("Unterminated string at line: {}", start_line)),
             }
@@ -715,7 +715,10 @@ mod tests {
             (r#""""#, ""),
             (r#""a b""#, "a b"),
             (r#""Hello, World! 🍺""#, "Hello, World! 🍺"),
-            (r#""drink 5; // not a comment""#, "drink 5; // not a comment"),
+            (
+                r#""drink 5; // not a comment""#,
+                "drink 5; // not a comment",
+            ),
         ];
 
         for (source, expected) in cases {
@@ -746,18 +749,17 @@ mod tests {
         let tokens = tokenize(source).unwrap();
 
         assert_eq!(tokens[0].kind, TokenKind::String("a\nb".to_string()));
-        assert_eq!(tokens[0].line, 1, "string token should have the line it starts on");
+        assert_eq!(
+            tokens[0].line, 1,
+            "string token should have the line it starts on"
+        );
         assert_eq!(tokens[1].kind, TokenKind::Semicolon);
         assert_eq!(tokens[1].line, 2);
     }
 
     #[test]
     fn test_unterminated_string_reports_start_line() {
-        let cases = [
-            ("\"abc", 1),
-            ("\"\n\nabc", 1),
-            ("drink;\n\"abc\n\n", 2),
-        ];
+        let cases = [("\"abc", 1), ("\"\n\nabc", 1), ("drink;\n\"abc\n\n", 2)];
 
         for (source, start_line) in cases {
             let result = tokenize(source);
