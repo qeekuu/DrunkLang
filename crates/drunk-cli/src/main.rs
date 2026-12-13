@@ -26,10 +26,17 @@ fn run(path: &Path) -> anyhow::Result<()> {
 fn print_tokens(path: &Path) -> anyhow::Result<()> {
     let source = fs::read_to_string(path)
         .with_context(|| format!("cannot read drunk file {}", path.display()))?;
-    let tokens = tokenize(&source).map_err(anyhow::Error::msg)?;
+    let tokens = match tokenize(&source) {
+        Ok(tokens) => tokens,
+        Err(err) => anyhow::bail!("{}", err.render(&source)),
+    };
 
     for token in tokens {
-        println!("{:>4}  {:?}", token.line, token.kind);
+        let position = token.position;
+        println!(
+            "{:>4}:{:<3}  {:?}",
+            position.line, position.column, token.kind
+        );
     }
 
     Ok(())
