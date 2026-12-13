@@ -1,3 +1,5 @@
+use crate::Position;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     // Single-character tokens
@@ -53,11 +55,11 @@ pub enum TokenKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub kind: TokenKind,
-    pub line: usize,
+    pub position: Position,
 }
 
 impl Token {
-    pub fn new(kind: TokenKind, line: usize) -> Self {
-        Self { kind, line }
+    pub fn new(kind: TokenKind, position: Position) -> Self {
+        Self { kind, position }
     }
 }
